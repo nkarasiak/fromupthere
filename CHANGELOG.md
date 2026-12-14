@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ⏪ Past passes
+- **Past / Next** in the passes panel: the 7, 30 or 90 days before the view's clock instead of after it, with the same counts, clouds (Open-Meteo's analysis reaches ~3 months back) and, for Sentinel-2, each image's own cloud cover or "none". The orbits are today's TLEs run back, so the further back, the less exact the times. `scripts/past-passes-check.ts`: the past and next windows meet without losing or doubling a pass.
+
 ### 🔎 Search a place
 - **In the search (`/`)**: `@Toulouse` (or `?Toulouse`) finds a place by name (OpenStreetMap, via Photon); coordinates (`43.60, 1.44`, lat first) work as they are, next to the satellites. Picking one flies the map there and opens its passes panel, titled with the name and the coordinates.
 - **A pin** marks the place while its passes panel is open (right click too).

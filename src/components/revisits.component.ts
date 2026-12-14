@@ -1,5 +1,5 @@
 // Passes over a place: a right click on the map lists when the imaging constellation on view covers it in the next
-// days (from the view's clock), and how many times. Optical imagers: daylight passes only, unless "Day only" is
+// days (from the view's clock), or in the past ones ("Past"), and how many times. Optical imagers: daylight passes only, unless "Day only" is
 // turned off (night ones then dimmed). Each pass shows the cloud cover there at that hour (Open-Meteo's models, where
 // they reach: ~2 months back, 16 days ahead); Sentinel-2's past passes show their image's own instead (Earth Search),
 // or that there is none. A click on a pass jumps the clock to 2 min before it.
@@ -25,8 +25,9 @@ export class RevisitsPanel {
   private site: { lat: number; lng: number; name?: string; area?: AreaSample } | null = null;
   private days = 30;
   private dayOnly = true;
+  private past = false; // the days before the clock instead of after
   private run = 0; // a newer request supersedes a slower one still computing
-  private shown: { title: string; group: Constellation; from: number; r: Passes; clouds: Map<number, number>; scenes: Scene[] | null } | null = null; // last result, for "Day only"
+  private shown: { title: string; group: Constellation; from: number; to: number; r: Passes; clouds: Map<number, number>; scenes: Scene[] | null } | null = null; // last result, for "Day only"
 
   constructor(private map: MapLibreMap, private tracker: DeckSatelliteTracker) {
     this.el.id = 'revisits';
@@ -54,6 +55,7 @@ export class RevisitsPanel {
       if (!b) return;
       if (b.dataset.close !== undefined) { this.el.hidden = true; this.site = null; this.run++; this.pin.remove(); this.drawArea(null); }
       else if (b.dataset.days) { this.days = +b.dataset.days; this.refresh(); }
+      else if (b.dataset.past) { this.past = b.dataset.past === '1'; this.refresh(); }
       else if (b.dataset.dayOnly !== undefined) { this.dayOnly = !this.dayOnly; this.draw(); } // a filter: no new scan
       else if (b.dataset.t) this.tracker.setSimTime(+b.dataset.t - LEAD_MS);
     });
@@ -111,7 +113,8 @@ export class RevisitsPanel {
     // The scan blocks the main thread (seconds for big constellations): let the note paint first
     await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
     if (run !== this.run) return;
-    const from = this.tracker.clockNow(), to = from + this.days * 86400e3;
+    const clock = this.tracker.clockNow(), span = this.days * 86400e3;
+    const from = this.past ? clock - span : clock, to = from + span;
     // Clouds: requested before the scan, and never in the way of the passes if they fail
     const clouds = cloudCover(lat, lng).catch(() => new Map<number, number>());
     const scenes = group.id === 'sentinel-2' && from < Date.now() // its images so far
@@ -120,7 +123,7 @@ export class RevisitsPanel {
       const r = await this.tracker.passesOver(group.id, lat, lng, this.days, from, area);
       const [c, s] = await Promise.all([clouds, scenes]);
       if (run !== this.run) return;
-      this.shown = { title, group, from, r, clouds: c, scenes: s };
+      this.shown = { title, group, from, to, r, clouds: c, scenes: s };
       this.draw();
     } catch (err) {
       if (run !== this.run) return;
@@ -131,10 +134,10 @@ export class RevisitsPanel {
 
   private draw() {
     if (!this.shown) return;
-    const { title, group, from, r, clouds, scenes } = this.shown, now = Date.now();
+    const { title, group, from, to, r, clouds, scenes } = this.shown, now = Date.now();
     const days = new Set(r.passes.filter(p => p.lit).map(p => fmtDay.format(p.date))).size;
     const what = group.night ? 'passes' : 'daylight passes';
-    const head = `<p class="rv-count"><b>${r.count}</b> ${what} on <b>${days}</b> days in ${this.days} days from ${fmtDay.format(from)}${
+    const head = `<p class="rv-count"><b>${r.count}</b> ${what} on <b>${days}</b> days in ${this.past ? `the ${this.days} days to ${fmtDay.format(to)}` : `${this.days} days from ${fmtDay.format(from)}`}${
       group.night ? '' : ` <span>(${r.countDayAndNight} day and night)</span>`}</p>`;
     const shown = this.dayOnly ? r.passes.filter(p => p.lit) : r.passes;
     const rows = shown.map(p => `<button type="button" data-t="${p.t}"${p.lit ? '' : ' class="rv-night" title="Night: no optical image"'}>`
@@ -147,11 +150,13 @@ export class RevisitsPanel {
   }
 
   private render(title: string, body: string, optical = false) {
-    const periods = PERIODS.map(d => `<button type="button" data-days="${d}"${d === this.days ? ' aria-pressed="true"' : ''}>${d} d</button>`).join('')
+    const periods = ([['1', 'Past'], ['0', 'Next']] as const).map(([v, label]) =>
+      `<button type="button" data-past="${v}"${(v === '1') === this.past ? ' aria-pressed="true"' : ''}>${label}</button>`).join('')
+      + '<span class="rv-sep"></span>' + PERIODS.map(d => `<button type="button" data-days="${d}"${d === this.days ? ' aria-pressed="true"' : ''}>${d} d</button>`).join('')
       + (optical ? `<button type="button" data-day-only aria-pressed="${this.dayOnly}">Day only</button>` : '');
     this.el.innerHTML = `<div class="rv-head"><span>${title}</span><button type="button" data-close aria-label="Close">×</button></div>`
       + `<div class="rv-periods">${periods}</div>${body}`
       + '<p class="rv-note">Nadir swath; optical imagers count only when the sun is 10° up. Clouds: Open-Meteo\'s models at that hour '
-      + '(forecast up to 16 days ahead), not the image\'s own; <b>bold</b>: a Sentinel-2 image\'s own (cloudy share of its tile). Times in UTC.</p>';
+      + '(forecast up to 16 days ahead), not the image\'s own; past passes come from today\'s orbits run back: the further back, the less exact; <b>bold</b>: a Sentinel-2 image\'s own (cloudy share of its tile). Times in UTC.</p>';
   }
 }

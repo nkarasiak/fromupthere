@@ -13,6 +13,7 @@
 #revisits .rv-head button { font-size: 18px; line-height: 1; padding: 0 4px; color: #9a9a9a; }
 #revisits .rv-periods { display: flex; gap: 2px; }
 #revisits .rv-periods [data-day-only] { margin-left: auto; }
+#revisits .rv-periods .rv-sep { width: 8px; }
 #revisits .rv-periods button { padding: 2px 6px; color: #9a9a9a; font-variant-numeric: tabular-nums; }
 #revisits .rv-periods button:hover, #revisits .rv-head button:hover { color: #fff; }
 #revisits .rv-periods button[aria-pressed="true"] { color: #fff; font-weight: 600; text-decoration: underline 2px; text-underline-offset: 5px; }
